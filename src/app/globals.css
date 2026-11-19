@@ -1,26 +1,93 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-nunito), "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --color-green: #58cc02;
+  --color-green-dark: #58a700;
+  --color-green-shadow: #46a302;
+  --color-green-light: #d7ffb8;
+  --color-red: #ff4b4b;
+  --color-red-dark: #ea2b2b;
+  --color-red-light: #ffdfe0;
+  --color-amber: #ffc800;
+  --color-amber-light: #fff5d3;
+  --color-amber-dark: #c79100;
+  --color-blue: #1cb0f6;
+  --color-ink: #3c3c3c;
+  --color-muted: #777777;
+  --color-line: #e5e5e5;
+  --color-soft: #f7f7f7;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #ffffff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
 }
+
+/* Chunky 3D buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1rem;
+  padding: 0.75rem 1.5rem;
+  font-size: 15px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  user-select: none;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.05s, filter 0.15s;
+  cursor: pointer;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+}
+.btn:disabled {
+  cursor: not-allowed;
+  background: var(--color-line);
+  color: #afafaf;
+  border-color: #d0d0d0;
+}
+.btn-green {
+  background: var(--color-green);
+  color: white;
+  border-color: var(--color-green-shadow);
+}
+.btn-green:hover:not(:disabled) { filter: brightness(1.06); }
+.btn-red {
+  background: var(--color-red);
+  color: white;
+  border-color: var(--color-red-dark);
+}
+.btn-amber {
+  background: var(--color-amber);
+  color: white;
+  border-color: var(--color-amber-dark);
+}
+.btn-ghost {
+  background: white;
+  color: var(--color-muted);
+  border: 2px solid var(--color-line);
+  border-bottom-width: 4px;
+}
+.btn-ghost:hover:not(:disabled) { background: var(--color-soft); }
+
+.card {
+  border-radius: 1rem;
+  background: white;
+  border: 2px solid var(--color-line);
+}
+
+@keyframes slide-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.animate-slide-up { animation: slide-up 0.18s ease-out; }
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.animate-bob { animation: bob 2.4s ease-in-out infinite; }

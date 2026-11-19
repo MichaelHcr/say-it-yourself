@@ -1,36 +1,24 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Lingo Judge (prototype)
 
-## Getting Started
+Demo of the PRD feature "AI quality judge": each lesson ends with the learner writing an
+original sentence, and an AI tutor checks it. This prototype assumes an English speaker
+learning beginner Chinese (about HSK 1).
 
-First, run the development server:
+- Claude writes 5 short English sentences to translate, each with reference answers and hint words.
+- The learner types a translation in Chinese characters or pinyin.
+- Claude judges it: was the meaning conveyed, grammar and readability scores (1–5), a
+  corrected version, specific issues with explanations, praise and a tip.
+- No penalty: unlimited retries, XP for every attempt, and a "Feedback seems wrong?" button
+  (a stub for now; in the PRD it routes to a human reviewer).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Run it
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. `npm install`
+2. Copy `.env.example` to `.env.local` and paste your Anthropic API key.
+3. `npm run dev`, then open http://localhost:3000
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Code
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/lib/ai.ts`: the two Claude calls (question generator and judge), with Zod schemas for structured output.
+- `src/app/api/questions/route.ts`, `src/app/api/judge/route.ts`: API routes.
+- `src/app/page.tsx`: the whole UI (start screen, question, feedback, lesson summary).
