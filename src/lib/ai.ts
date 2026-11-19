@@ -92,7 +92,11 @@ export const JudgementSchema = z.object({
       z.object({
         type: z.enum(["grammar", "word_choice", "word_order", "missing_word", "extra_word", "characters", "naturalness"]),
         learner_text: z.string().describe("The part of the learner's sentence with the problem (empty if something is missing)"),
-        suggestion: z.string().describe("What to write instead, in Chinese"),
+        suggestion: z
+          .string()
+          .describe(
+            "Only the Chinese words that replace learner_text (or that are missing), not the whole sentence. For word order, the reordered phrase. Empty if the fix is to delete learner_text.",
+          ),
         explanation: z.string().describe("One or two short, friendly English sentences explaining why"),
       }),
     )
@@ -146,6 +150,9 @@ export function describeError(error: unknown): string {
   if (error instanceof Anthropic.AuthenticationError) return "The Anthropic API key is missing or invalid (check .env.local).";
   if (error instanceof Anthropic.RateLimitError) return "Too many requests right now. Wait a moment and try again.";
   if (error instanceof Anthropic.APIError) return `AI service error (${error.status}). Please try again.`;
+  if (error instanceof Error && error.message.includes("Could not resolve authentication method")) {
+    return "No Anthropic API key found. Add ANTHROPIC_API_KEY to .env.local, or leave it empty for demo mode.";
+  }
   if (error instanceof Error) return error.message;
   return "Something went wrong. Please try again.";
 }

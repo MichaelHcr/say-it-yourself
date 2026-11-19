@@ -73,6 +73,17 @@ body {
   border-bottom-width: 4px;
 }
 .btn-ghost:hover:not(:disabled) { background: var(--color-soft); }
+.btn-blue {
+  background: var(--color-blue);
+  color: white;
+  border-color: #1899d6;
+}
+.btn-blue:hover:not(:disabled) { filter: brightness(1.06); }
+.btn-sm {
+  padding: 0.5rem 1rem;
+  font-size: 13px;
+  border-radius: 0.75rem;
+}
 
 .card {
   border-radius: 1rem;

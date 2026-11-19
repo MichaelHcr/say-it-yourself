@@ -23,6 +23,14 @@ export default function Home() {
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/status")
+      .then((r) => r.json())
+      .then((d) => setDemo(Boolean(d.demo)))
+      .catch(() => {});
+  }, []);
 
   async function startLesson() {
     setPhase("loading");
@@ -36,6 +44,7 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not load questions.");
       setQuestions(data.questions);
+      setDemo(Boolean(data.demo));
       setIndex(0);
       setResults([]);
       setPhase("lesson");
@@ -60,6 +69,7 @@ export default function Home() {
         onStart={startLesson}
         loading={phase === "loading"}
         error={error}
+        demo={demo}
       />
     );
   }
@@ -72,6 +82,7 @@ export default function Home() {
       question={questions[index]}
       index={index}
       total={questions.length}
+      demo={demo}
       onFinish={finishQuestion}
       onQuit={() => setPhase("start")}
     />
@@ -88,12 +99,14 @@ function StartScreen({
   onStart,
   loading,
   error,
+  demo,
 }: {
   topic: string;
   setTopic: (t: string) => void;
   onStart: () => void;
   loading: boolean;
   error: string | null;
+  demo: boolean;
 }) {
   return (
     <main className="flex flex-1 flex-col items-center px-4 py-10">
@@ -133,6 +146,8 @@ function StartScreen({
           </div>
         </div>
 
+        {demo && <DemoNotice />}
+
         {error && (
           <div className="w-full rounded-2xl bg-red-light px-4 py-3 text-left text-sm font-bold text-red-dark">
             {error}
@@ -155,12 +170,14 @@ function LessonQuestion({
   question,
   index,
   total,
+  demo,
   onFinish,
   onQuit,
 }: {
   question: Question;
   index: number;
   total: number;
+  demo: boolean;
   onFinish: (r: Result) => void;
   onQuit: () => void;
 }) {
@@ -173,7 +190,6 @@ function LessonQuestion({
   const [firstTry, setFirstTry] = useState<Result["firstTry"] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
-  const [flagged, setFlagged] = useState(false);
   const [showRefs, setShowRefs] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -200,7 +216,6 @@ function LessonQuestion({
       setAttempts((a) => a + 1);
       setFirstTry((f) => f ?? j.verdict);
       setBest((b) => (VERDICT_RANK[j.verdict] > VERDICT_RANK[b] ? j.verdict : b));
-      setFlagged(false);
       setShowRefs(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not check your answer.");
@@ -242,6 +257,11 @@ function LessonQuestion({
             <div className="absolute inset-x-2 top-1 h-1 rounded-full bg-white/30" />
           </div>
         </div>
+        {demo && (
+          <span className="rounded-lg bg-soft px-2 py-1 text-xs font-extrabold uppercase text-muted" title="No API key: offline demo checker">
+            Demo
+          </span>
+        )}
         <div className="flex items-center gap-1 font-extrabold text-red" title="No-penalty practice">
           <Heart className="h-6 w-6" /> ∞
         </div>
@@ -322,8 +342,7 @@ function LessonQuestion({
             question={question}
             showRefs={showRefs}
             setShowRefs={setShowRefs}
-            flagged={flagged}
-            onFlag={() => setFlagged(true)}
+            demo={demo}
           />
         )}
       </main>
@@ -368,17 +387,37 @@ function FeedbackDetail({
   question,
   showRefs,
   setShowRefs,
-  flagged,
-  onFlag,
+  demo,
 }: {
   judgement: Judgement;
   submitted: string;
   question: Question;
   showRefs: boolean;
   setShowRefs: (v: boolean) => void;
-  flagged: boolean;
-  onFlag: () => void;
+  demo: boolean;
 }) {
+  const [flag, setFlag] = useState<"idle" | "open" | "sending" | "sent">("idle");
+  const [note, setNote] = useState("");
+  const [flagError, setFlagError] = useState<string | null>(null);
+
+  async function sendFlag() {
+    setFlag("sending");
+    setFlagError(null);
+    try {
+      const res = await fetch("/api/flag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, answer: submitted, judgement: j, note: note.trim(), demo }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not send your report.");
+      setFlag("sent");
+    } catch (e) {
+      setFlagError(e instanceof Error ? e.message : "Could not send your report.");
+      setFlag("open");
+    }
+  }
+
   const changed = normalize(j.corrected_zh) !== normalize(submitted);
   return (
     <section className="card flex flex-col gap-5 p-5">
@@ -422,12 +461,10 @@ function FeedbackDetail({
               </div>
               <div className="mb-1 flex flex-wrap items-center gap-2 text-lg">
                 {issue.learner_text && (
-                  <>
-                    <span className="text-red-dark line-through decoration-2">{issue.learner_text}</span>
-                    <span className="text-muted">→</span>
-                  </>
+                  <span className="text-red-dark line-through decoration-2">{issue.learner_text}</span>
                 )}
-                <span className="font-bold text-green-dark">{issue.suggestion}</span>
+                {issue.learner_text && issue.suggestion && <span className="text-muted">→</span>}
+                {issue.suggestion && <span className="font-bold text-green-dark">{issue.suggestion}</span>}
               </div>
               <p className="text-[15px] text-muted">{issue.explanation}</p>
             </li>
@@ -445,17 +482,44 @@ function FeedbackDetail({
         <button className="text-blue hover:underline" onClick={() => setShowRefs(!showRefs)}>
           {showRefs ? "Hide" : "Show"} other ways to say it
         </button>
-        {flagged ? (
+        {flag === "sent" ? (
           <span className="text-muted">Thanks! Sent to a human reviewer.</span>
-        ) : (
-          <button className="flex items-center gap-1 text-muted hover:text-ink" onClick={onFlag}>
+        ) : flag === "idle" ? (
+          <button className="flex items-center gap-1 text-muted hover:text-ink" onClick={() => setFlag("open")}>
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M5 21V4h11l-2 4 2 4H5" />
             </svg>
             Feedback seems wrong?
           </button>
-        )}
+        ) : null}
       </div>
+
+      {(flag === "open" || flag === "sending") && (
+        <div className="-mt-2 flex flex-col gap-2">
+          <label htmlFor="flag-note" className="text-sm font-bold text-ink">
+            What looks wrong? <span className="font-semibold text-muted">(optional)</span>
+          </label>
+          <textarea
+            id="flag-note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={500}
+            rows={2}
+            autoFocus
+            placeholder="e.g. My answer is also correct"
+            className="w-full resize-none rounded-xl border-2 border-line bg-soft p-3 text-[15px] text-ink outline-none focus:border-blue focus:bg-white"
+          />
+          {flagError && <div className="text-sm font-bold text-red-dark">{flagError}</div>}
+          <div className="flex justify-end gap-2">
+            <button className="btn btn-ghost btn-sm" onClick={() => setFlag("idle")} disabled={flag === "sending"}>
+              Cancel
+            </button>
+            <button className="btn btn-blue btn-sm" onClick={sendFlag} disabled={flag === "sending"}>
+              {flag === "sending" ? "Sending…" : "Send to reviewer"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {showRefs && (
         <ul className="-mt-2 flex flex-col gap-2">
@@ -658,6 +722,16 @@ function SpeakButton({ text, small = false }: { text: string; small?: boolean })
         <path d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
     </button>
+  );
+}
+
+function DemoNotice() {
+  return (
+    <div className="w-full rounded-2xl border-2 border-dashed border-line px-4 py-3 text-left text-sm text-muted">
+      <span className="font-extrabold text-ink">Demo mode.</span> No Anthropic API key is set, so lessons use a
+      fixed set of sentences and a simple checker that compares with reference answers. Add a key to{" "}
+      <code className="rounded bg-soft px-1">.env.local</code> for AI-written questions and the AI tutor.
+    </div>
   );
 }
 
