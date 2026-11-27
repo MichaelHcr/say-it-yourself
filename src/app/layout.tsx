@@ -5,7 +5,7 @@ import "./globals.css";
 const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin"], weight: ["400", "600", "700", "800", "900"] });
 
 export const metadata: Metadata = {
-  title: "Say It Yourself · Chinese",
+  title: "Say It Yourself",
   description: "Prototype: AI-judged original sentences at the end of a lesson",
 };
 

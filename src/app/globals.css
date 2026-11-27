@@ -1,7 +1,23 @@
 @import "tailwindcss";
 
+/* Japanese kana come from a Japanese font, ahead of PingFang SC: PingFang SC draws the
+   wrong glyphs for kana at semibold/bold weights (は shows as 话), which garbled bold
+   Japanese inside English feedback. Chinese characters still use PingFang SC. */
+@font-face {
+  font-family: "Lingo Kana";
+  src: local("HiraginoSans-W3"), local("Hiragino Sans W3"), local("NotoSansJP-Regular"), local("YuGothic-Medium");
+  font-weight: 100 500;
+  unicode-range: U+3040-30FF, U+31F0-31FF, U+FF66-FF9F;
+}
+@font-face {
+  font-family: "Lingo Kana";
+  src: local("HiraginoSans-W6"), local("Hiragino Sans W6"), local("NotoSansJP-Bold"), local("YuGothic-Bold");
+  font-weight: 600 1000;
+  unicode-range: U+3040-30FF, U+31F0-31FF, U+FF66-FF9F;
+}
+
 @theme inline {
-  --font-sans: var(--font-nunito), "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --font-sans: var(--font-nunito), "Lingo Kana", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
   --color-green: #58cc02;
   --color-green-dark: #58a700;
   --color-green-shadow: #46a302;
@@ -23,6 +39,12 @@ body {
   background: #ffffff;
   color: var(--color-ink);
   font-family: var(--font-sans);
+}
+
+/* Japanese text gets Japanese glyph shapes instead of the Chinese fallback fonts */
+:lang(ja) {
+  font-family: var(--font-nunito), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", system-ui,
+    sans-serif;
 }
 
 /* Chunky 3D buttons */

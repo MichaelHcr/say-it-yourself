@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Judgement, Question } from "@/lib/ai";
+import { isLanguageId, LANGUAGE_IDS, LANGUAGES, type LanguageId, type LanguageInfo } from "@/lib/languages";
 
 type Phase = "start" | "loading" | "lesson" | "done";
 
@@ -15,6 +16,41 @@ type Result = {
 const TOPICS = ["Everyday life", "Food & drinks", "Family & friends", "Travel", "Weather & time"];
 const LESSON_LENGTH = 5;
 const VERDICT_RANK = { skipped: 0, needs_work: 1, good: 2, excellent: 3 } as const;
+const LANGUAGE_KEY = "lingo-judge:language";
+
+// The chosen language is remembered per browser. Reading it through
+// useSyncExternalStore keeps server render ("zh") and hydration consistent.
+const languageListeners = new Set<() => void>();
+
+function readSavedLanguage(): LanguageId {
+  try {
+    const saved = localStorage.getItem(LANGUAGE_KEY);
+    if (isLanguageId(saved)) return saved;
+  } catch {}
+  return "zh";
+}
+
+function saveLanguage(id: LanguageId) {
+  try {
+    localStorage.setItem(LANGUAGE_KEY, id);
+  } catch {}
+  memoryLanguage = id;
+  languageListeners.forEach((l) => l());
+}
+
+// Fallback when storage is unavailable (private mode, blocked site data).
+let memoryLanguage: LanguageId | null = null;
+
+function useSavedLanguage(): LanguageId {
+  return useSyncExternalStore(
+    (listener) => {
+      languageListeners.add(listener);
+      return () => languageListeners.delete(listener);
+    },
+    () => memoryLanguage ?? readSavedLanguage(),
+    () => "zh",
+  );
+}
 
 export default function Home() {
   const [phase, setPhase] = useState<Phase>("start");
@@ -24,6 +60,8 @@ export default function Home() {
   const [results, setResults] = useState<Result[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
+  const language = useSavedLanguage();
+  const lang = LANGUAGES[language];
 
   useEffect(() => {
     fetch("/api/status")
@@ -39,7 +77,7 @@ export default function Home() {
       const res = await fetch("/api/questions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count: LESSON_LENGTH, topic }),
+        body: JSON.stringify({ language, count: LESSON_LENGTH, topic }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not load questions.");
@@ -66,6 +104,8 @@ export default function Home() {
       <StartScreen
         topic={topic}
         setTopic={setTopic}
+        language={language}
+        setLanguage={saveLanguage}
         onStart={startLesson}
         loading={phase === "loading"}
         error={error}
@@ -74,7 +114,7 @@ export default function Home() {
     );
   }
   if (phase === "done") {
-    return <DoneScreen results={results} onRestart={() => setPhase("start")} />;
+    return <DoneScreen results={results} lang={lang} onRestart={() => setPhase("start")} />;
   }
   return (
     <LessonQuestion
@@ -82,6 +122,7 @@ export default function Home() {
       question={questions[index]}
       index={index}
       total={questions.length}
+      lang={lang}
       demo={demo}
       onFinish={finishQuestion}
       onQuit={() => setPhase("start")}
@@ -96,6 +137,8 @@ export default function Home() {
 function StartScreen({
   topic,
   setTopic,
+  language,
+  setLanguage,
   onStart,
   loading,
   error,
@@ -103,27 +146,62 @@ function StartScreen({
 }: {
   topic: string;
   setTopic: (t: string) => void;
+  language: LanguageId;
+  setLanguage: (id: LanguageId) => void;
   onStart: () => void;
   loading: boolean;
   error: string | null;
   demo: boolean;
 }) {
+  const lang = LANGUAGES[language];
   return (
     <main className="flex flex-1 flex-col items-center px-4 py-10">
       <div className="flex w-full max-w-md flex-col items-center gap-6 text-center">
         <div className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-widest text-green">
-          <span className="rounded-lg bg-green-light px-2 py-1">Prototype</span> Chinese · Beginner
+          <span className="rounded-lg bg-green-light px-2 py-1">Prototype</span> {lang.name} · {lang.level}
         </div>
         <Mascot className="h-32 w-32 animate-bob" />
         <h1 className="text-3xl font-black text-ink">Say it yourself</h1>
         <p className="text-[17px] leading-relaxed text-muted">
-          Translate {LESSON_LENGTH} short sentences into Chinese in your own words. An AI tutor checks your
-          meaning, grammar and readability, and shows you a better version.
+          {lang.testMode
+            ? `Test mode for trying the app without a second language: rewrite ${LESSON_LENGTH} short English sentences in your own words.`
+            : `Translate ${LESSON_LENGTH} short sentences into ${lang.name} in your own words.`}{" "}
+          An AI tutor checks your meaning, grammar and readability, and shows you a better version.
         </p>
 
         <div className="flex items-center gap-2 rounded-2xl bg-green-light px-4 py-3 text-left text-sm font-bold text-green-dark">
           <Heart className="h-5 w-5 shrink-0" />
           No hearts lost here. Mistakes are free, and you can retry as many times as you like.
+        </div>
+
+        <div className="w-full text-left">
+          <div id="language-label" className="mb-2 text-sm font-extrabold uppercase tracking-wide text-muted">
+            I want to practise
+          </div>
+          <div role="radiogroup" aria-labelledby="language-label" className="grid grid-cols-3 gap-2">
+            {LANGUAGE_IDS.map((id) => {
+              const l = LANGUAGES[id];
+              const selected = id === language;
+              return (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setLanguage(id)}
+                  disabled={loading}
+                  className={`flex flex-col items-center gap-0.5 rounded-xl border-2 border-b-4 px-2 py-2.5 transition-colors ${
+                    selected ? "border-blue bg-[#ddf4ff]" : "border-line bg-white hover:bg-soft"
+                  }`}
+                >
+                  <span lang={l.speechLang} className={`text-2xl font-black ${selected ? "text-blue" : "text-ink"}`}>
+                    {id === "zh" ? "中" : id === "ja" ? "あ" : "Aa"}
+                  </span>
+                  <span className={`text-sm font-bold ${selected ? "text-blue" : "text-ink"}`}>{l.name}</span>
+                  {l.testMode && <span className="text-[11px] font-bold uppercase text-muted">Test mode</span>}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="w-full text-left">
@@ -170,6 +248,7 @@ function LessonQuestion({
   question,
   index,
   total,
+  lang,
   demo,
   onFinish,
   onQuit,
@@ -177,6 +256,7 @@ function LessonQuestion({
   question: Question;
   index: number;
   total: number;
+  lang: LanguageInfo;
   demo: boolean;
   onFinish: (r: Result) => void;
   onQuit: () => void;
@@ -206,7 +286,7 @@ function LessonQuestion({
       const res = await fetch("/api/judge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, answer: text }),
+        body: JSON.stringify({ language: lang.id, question, answer: text }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not check your answer.");
@@ -273,7 +353,9 @@ function LessonQuestion({
           <div className="mb-1 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide text-[#ce82ff]">
             <span className="rounded-md bg-[#f6e6ff] px-2 py-0.5">New</span> Say it in your own words
           </div>
-          <h2 className="text-2xl font-black text-ink sm:text-3xl">Write this in Chinese</h2>
+          <h2 className="text-2xl font-black text-ink sm:text-3xl">
+            {lang.testMode ? "Rewrite this in your own words" : `Write this in ${lang.name}`}
+          </h2>
         </div>
 
         {/* Mascot + speech bubble */}
@@ -301,8 +383,8 @@ function LessonQuestion({
                 >
                   {open ? (
                     <span>
-                      <span className="text-base text-ink">{w.zh}</span>{" "}
-                      <span className="text-muted">{w.pinyin}</span>
+                      <span lang={lang.speechLang} className="text-base text-ink">{w.text}</span>{" "}
+                      {w.reading && <span className="text-muted">{w.reading}</span>}
                     </span>
                   ) : (
                     <span className="text-blue">{w.en}</span>
@@ -325,7 +407,8 @@ function LessonQuestion({
             }
           }}
           readOnly={!!judgement || checking}
-          placeholder="Type in Chinese (characters or pinyin)"
+          placeholder={lang.placeholder}
+          lang={lang.speechLang}
           rows={3}
           className="w-full resize-none rounded-2xl border-2 border-line bg-soft p-4 text-xl text-ink outline-none placeholder:text-[#afafaf] focus:border-blue focus:bg-white read-only:opacity-80"
         />
@@ -342,6 +425,7 @@ function LessonQuestion({
             question={question}
             showRefs={showRefs}
             setShowRefs={setShowRefs}
+            lang={lang}
             demo={demo}
           />
         )}
@@ -387,6 +471,7 @@ function FeedbackDetail({
   question,
   showRefs,
   setShowRefs,
+  lang,
   demo,
 }: {
   judgement: Judgement;
@@ -394,6 +479,7 @@ function FeedbackDetail({
   question: Question;
   showRefs: boolean;
   setShowRefs: (v: boolean) => void;
+  lang: LanguageInfo;
   demo: boolean;
 }) {
   const [flag, setFlag] = useState<"idle" | "open" | "sending" | "sent">("idle");
@@ -407,7 +493,14 @@ function FeedbackDetail({
       const res = await fetch("/api/flag", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, answer: submitted, judgement: j, note: note.trim(), demo }),
+        body: JSON.stringify({
+          language: lang.id,
+          question,
+          answer: submitted,
+          judgement: j,
+          note: note.trim(),
+          demo,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not send your report.");
@@ -418,7 +511,7 @@ function FeedbackDetail({
     }
   }
 
-  const changed = normalize(j.corrected_zh) !== normalize(submitted);
+  const changed = normalize(j.corrected) !== normalize(submitted);
   return (
     <section className="card flex flex-col gap-5 p-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -443,10 +536,12 @@ function FeedbackDetail({
         <div>
           <div className="mb-1 text-xs font-extrabold uppercase tracking-wide text-muted">A better version</div>
           <div className="flex items-start gap-3 rounded-xl bg-soft p-3">
-            <SpeakButton text={j.corrected_zh} />
+            <SpeakButton text={j.corrected} lang={lang.speechLang} />
             <div>
-              <div className="text-xl font-bold text-ink">{j.corrected_zh}</div>
-              <div className="text-sm text-muted">{j.corrected_pinyin}</div>
+              <div lang={lang.speechLang} className="text-xl font-bold text-ink">
+                {j.corrected}
+              </div>
+              {j.corrected_reading && <div className="text-sm text-muted">{j.corrected_reading}</div>}
             </div>
           </div>
         </div>
@@ -457,14 +552,20 @@ function FeedbackDetail({
           {j.issues.map((issue, i) => (
             <li key={i} className="rounded-xl border-2 border-line p-3">
               <div className="mb-1 text-xs font-extrabold uppercase tracking-wide text-blue">
-                {ISSUE_LABEL[issue.type]}
+                {issue.type === "characters" ? lang.charactersLabel : ISSUE_LABEL[issue.type]}
               </div>
               <div className="mb-1 flex flex-wrap items-center gap-2 text-lg">
                 {issue.learner_text && (
-                  <span className="text-red-dark line-through decoration-2">{issue.learner_text}</span>
+                  <span lang={lang.speechLang} className="text-red-dark line-through decoration-2">
+                    {issue.learner_text}
+                  </span>
                 )}
                 {issue.learner_text && issue.suggestion && <span className="text-muted">→</span>}
-                {issue.suggestion && <span className="font-bold text-green-dark">{issue.suggestion}</span>}
+                {issue.suggestion && (
+                  <span lang={lang.speechLang} className="font-bold text-green-dark">
+                    {issue.suggestion}
+                  </span>
+                )}
               </div>
               <p className="text-[15px] text-muted">{issue.explanation}</p>
             </li>
@@ -523,11 +624,15 @@ function FeedbackDetail({
 
       {showRefs && (
         <ul className="-mt-2 flex flex-col gap-2">
-          {[question.reference_zh, ...question.alternatives].map((s, i) => (
+          {[question.reference, ...question.alternatives].map((s, i) => (
             <li key={i} className="flex items-center gap-3">
-              <SpeakButton text={s} small />
-              <span className="text-lg text-ink">{s}</span>
-              {i === 0 && <span className="text-sm text-muted">{question.reference_pinyin}</span>}
+              <SpeakButton text={s} lang={lang.speechLang} small />
+              <span lang={lang.speechLang} className="text-lg text-ink">
+                {s}
+              </span>
+              {i === 0 && question.reference_reading && (
+                <span className="text-sm text-muted">{question.reference_reading}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -628,7 +733,15 @@ function BottomBar({
 /* Done screen                                                         */
 /* ------------------------------------------------------------------ */
 
-function DoneScreen({ results, onRestart }: { results: Result[]; onRestart: () => void }) {
+function DoneScreen({
+  results,
+  lang,
+  onRestart,
+}: {
+  results: Result[];
+  lang: LanguageInfo;
+  onRestart: () => void;
+}) {
   const xp = results.reduce((sum, r) => sum + (r.best === "skipped" ? 0 : r.best === "excellent" ? 15 : 10), 0);
   const attempted = results.filter((r) => r.best !== "skipped").length;
   const polished = results.filter((r) => r.best === "excellent").length;
@@ -647,7 +760,7 @@ function DoneScreen({ results, onRestart }: { results: Result[]; onRestart: () =
           <Stat label="Improved" value={String(improved)} color="#1cb0f6" />
         </div>
         <p className="text-muted">
-          You wrote {attempted} original {attempted === 1 ? "sentence" : "sentences"} in Chinese
+          You wrote {attempted} original {attempted === 1 ? "sentence" : "sentences"} in {lang.name}
           {polished > 0 ? `, and ${polished} ended up excellent` : ""}.
           {improved > 0 ? ` Retrying paid off on ${improved}.` : ""}
         </p>
@@ -656,7 +769,7 @@ function DoneScreen({ results, onRestart }: { results: Result[]; onRestart: () =
             <li key={i} className="flex items-center justify-between gap-3 px-4 py-3">
               <div>
                 <div className="font-bold text-ink">{r.question.english}</div>
-                <div className="text-sm text-muted">{r.question.reference_zh}</div>
+                <div className="text-sm text-muted">{r.question.reference}</div>
               </div>
               <VerdictBadge v={r.best} />
             </li>
@@ -699,15 +812,15 @@ function VerdictBadge({ v }: { v: Result["best"] }) {
 /* ------------------------------------------------------------------ */
 
 function normalize(s: string) {
-  return s.replace(/[\s，。！？、,.!?]/g, "");
+  return s.replace(/[\s，。！？、,.!?「」]/g, "").toLowerCase();
 }
 
-function SpeakButton({ text, small = false }: { text: string; small?: boolean }) {
+function SpeakButton({ text, lang, small = false }: { text: string; lang: string; small?: boolean }) {
   function speak() {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
+    u.lang = lang;
     u.rate = 0.85;
     window.speechSynthesis.speak(u);
   }

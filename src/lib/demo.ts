@@ -1,9 +1,11 @@
 import type { Judgement, Question } from "./ai";
+import { LANGUAGES, type LanguageId } from "./languages";
 
 // Offline demo mode: used when no Anthropic API key is set (or LINGO_DEMO=1).
-// Questions come from a fixed pool and the "judge" compares the answer with the
-// reference answers. It is much simpler than the AI judge, but lets the whole
-// lesson flow run without network access or an API key.
+// Questions come from a fixed pool per language and the "judge" compares the answer
+// with the reference answers (characters for Chinese/Japanese, words for English).
+// It is much simpler than the AI judge, but lets the whole lesson flow run without
+// network access or an API key.
 
 export function isDemoMode(): boolean {
   return process.env.LINGO_DEMO === "1" || !process.env.ANTHROPIC_API_KEY?.trim();
@@ -11,191 +13,427 @@ export function isDemoMode(): boolean {
 
 type DemoQuestion = Question & { topic: string };
 
-const POOL: DemoQuestion[] = [
+const ZH_POOL: DemoQuestion[] = [
   {
     topic: "Everyday life",
     english: "I am a student.",
-    reference_zh: "我是学生。",
-    reference_pinyin: "Wǒ shì xuéshēng.",
+    reference: "我是学生。",
+    reference_reading: "Wǒ shì xuéshēng.",
     alternatives: ["我是一个学生。"],
-    hint_words: [{ zh: "学生", pinyin: "xuéshēng", en: "student" }],
+    hint_words: [{ text: "学生", reading: "xuéshēng", en: "student" }],
     grammar_focus: "是 sentences",
   },
   {
     topic: "Everyday life",
     english: "I'm fine, and you?",
-    reference_zh: "我很好，你呢？",
-    reference_pinyin: "Wǒ hěn hǎo, nǐ ne?",
+    reference: "我很好，你呢？",
+    reference_reading: "Wǒ hěn hǎo, nǐ ne?",
     alternatives: ["我很好，那你呢？"],
     hint_words: [
-      { zh: "很好", pinyin: "hěn hǎo", en: "very well" },
-      { zh: "呢", pinyin: "ne", en: "and…? (question word)" },
+      { text: "很好", reading: "hěn hǎo", en: "very well" },
+      { text: "呢", reading: "ne", en: "and…? (question word)" },
     ],
     grammar_focus: "呢 follow-up questions",
   },
   {
     topic: "Everyday life",
     english: "I don't have time today.",
-    reference_zh: "我今天没有时间。",
-    reference_pinyin: "Wǒ jīntiān méiyǒu shíjiān.",
+    reference: "我今天没有时间。",
+    reference_reading: "Wǒ jīntiān méiyǒu shíjiān.",
     alternatives: ["今天我没有时间。", "我今天没时间。"],
     hint_words: [
-      { zh: "今天", pinyin: "jīntiān", en: "today" },
-      { zh: "没有", pinyin: "méiyǒu", en: "don't have" },
-      { zh: "时间", pinyin: "shíjiān", en: "time" },
+      { text: "今天", reading: "jīntiān", en: "today" },
+      { text: "没有", reading: "méiyǒu", en: "don't have" },
+      { text: "时间", reading: "shíjiān", en: "time" },
     ],
     grammar_focus: "没有 negation",
   },
   {
     topic: "Food & drinks",
     english: "This tea is very tasty.",
-    reference_zh: "这个茶很好喝。",
-    reference_pinyin: "Zhège chá hěn hǎohē.",
+    reference: "这个茶很好喝。",
+    reference_reading: "Zhège chá hěn hǎohē.",
     alternatives: ["这茶很好喝。"],
     hint_words: [
-      { zh: "茶", pinyin: "chá", en: "tea" },
-      { zh: "好喝", pinyin: "hǎohē", en: "tasty (drinks)" },
+      { text: "茶", reading: "chá", en: "tea" },
+      { text: "好喝", reading: "hǎohē", en: "tasty (drinks)" },
     ],
     grammar_focus: "很 + adjective",
   },
   {
     topic: "Food & drinks",
     english: "Do you like eating rice?",
-    reference_zh: "你喜欢吃米饭吗？",
-    reference_pinyin: "Nǐ xǐhuan chī mǐfàn ma?",
+    reference: "你喜欢吃米饭吗？",
+    reference_reading: "Nǐ xǐhuan chī mǐfàn ma?",
     alternatives: ["你爱吃米饭吗？"],
     hint_words: [
-      { zh: "喜欢", pinyin: "xǐhuan", en: "like" },
-      { zh: "吃", pinyin: "chī", en: "eat" },
-      { zh: "米饭", pinyin: "mǐfàn", en: "rice" },
+      { text: "喜欢", reading: "xǐhuan", en: "like" },
+      { text: "吃", reading: "chī", en: "eat" },
+      { text: "米饭", reading: "mǐfàn", en: "rice" },
     ],
     grammar_focus: "吗 questions",
   },
   {
     topic: "Food & drinks",
     english: "I bought three apples.",
-    reference_zh: "我买了三个苹果。",
-    reference_pinyin: "Wǒ mǎi le sān gè píngguǒ.",
+    reference: "我买了三个苹果。",
+    reference_reading: "Wǒ mǎi le sān gè píngguǒ.",
     alternatives: [],
     hint_words: [
-      { zh: "买", pinyin: "mǎi", en: "buy" },
-      { zh: "个", pinyin: "gè", en: "(measure word)" },
-      { zh: "苹果", pinyin: "píngguǒ", en: "apple" },
+      { text: "买", reading: "mǎi", en: "buy" },
+      { text: "个", reading: "gè", en: "(measure word)" },
+      { text: "苹果", reading: "píngguǒ", en: "apple" },
     ],
     grammar_focus: "了 for completed actions",
   },
   {
     topic: "Family & friends",
     english: "I have two friends.",
-    reference_zh: "我有两个朋友。",
-    reference_pinyin: "Wǒ yǒu liǎng gè péngyou.",
+    reference: "我有两个朋友。",
+    reference_reading: "Wǒ yǒu liǎng gè péngyou.",
     alternatives: [],
     hint_words: [
-      { zh: "两", pinyin: "liǎng", en: "two" },
-      { zh: "朋友", pinyin: "péngyou", en: "friend" },
+      { text: "两", reading: "liǎng", en: "two" },
+      { text: "朋友", reading: "péngyou", en: "friend" },
     ],
     grammar_focus: "有 + measure word 个",
   },
   {
     topic: "Family & friends",
     english: "My dad is not at home.",
-    reference_zh: "我爸爸不在家。",
-    reference_pinyin: "Wǒ bàba bú zài jiā.",
+    reference: "我爸爸不在家。",
+    reference_reading: "Wǒ bàba bú zài jiā.",
     alternatives: ["爸爸不在家。", "我的爸爸不在家。"],
     hint_words: [
-      { zh: "爸爸", pinyin: "bàba", en: "dad" },
-      { zh: "在", pinyin: "zài", en: "be at" },
-      { zh: "家", pinyin: "jiā", en: "home" },
+      { text: "爸爸", reading: "bàba", en: "dad" },
+      { text: "在", reading: "zài", en: "be at" },
+      { text: "家", reading: "jiā", en: "home" },
     ],
     grammar_focus: "不在 + place",
   },
   {
     topic: "Family & friends",
     english: "My mom doesn't drink coffee.",
-    reference_zh: "我妈妈不喝咖啡。",
-    reference_pinyin: "Wǒ māma bù hē kāfēi.",
+    reference: "我妈妈不喝咖啡。",
+    reference_reading: "Wǒ māma bù hē kāfēi.",
     alternatives: ["我的妈妈不喝咖啡。"],
     hint_words: [
-      { zh: "妈妈", pinyin: "māma", en: "mom" },
-      { zh: "喝", pinyin: "hē", en: "drink" },
-      { zh: "咖啡", pinyin: "kāfēi", en: "coffee" },
+      { text: "妈妈", reading: "māma", en: "mom" },
+      { text: "喝", reading: "hē", en: "drink" },
+      { text: "咖啡", reading: "kāfēi", en: "coffee" },
     ],
     grammar_focus: "不 negation",
   },
   {
     topic: "Travel",
     english: "I want to go to Beijing tomorrow.",
-    reference_zh: "我明天想去北京。",
-    reference_pinyin: "Wǒ míngtiān xiǎng qù Běijīng.",
+    reference: "我明天想去北京。",
+    reference_reading: "Wǒ míngtiān xiǎng qù Běijīng.",
     alternatives: ["明天我想去北京。"],
     hint_words: [
-      { zh: "明天", pinyin: "míngtiān", en: "tomorrow" },
-      { zh: "想", pinyin: "xiǎng", en: "want to" },
-      { zh: "去", pinyin: "qù", en: "go" },
+      { text: "明天", reading: "míngtiān", en: "tomorrow" },
+      { text: "想", reading: "xiǎng", en: "want to" },
+      { text: "去", reading: "qù", en: "go" },
     ],
     grammar_focus: "Time words before the verb",
   },
   {
     topic: "Travel",
     english: "Where is the hotel?",
-    reference_zh: "饭店在哪儿？",
-    reference_pinyin: "Fàndiàn zài nǎr?",
+    reference: "饭店在哪儿？",
+    reference_reading: "Fàndiàn zài nǎr?",
     alternatives: ["饭店在哪里？", "酒店在哪儿？"],
     hint_words: [
-      { zh: "饭店", pinyin: "fàndiàn", en: "hotel" },
-      { zh: "哪儿", pinyin: "nǎr", en: "where" },
+      { text: "饭店", reading: "fàndiàn", en: "hotel" },
+      { text: "哪儿", reading: "nǎr", en: "where" },
     ],
     grammar_focus: "在 + 哪儿 questions",
   },
   {
     topic: "Travel",
     english: "I want to take a taxi.",
-    reference_zh: "我想坐出租车。",
-    reference_pinyin: "Wǒ xiǎng zuò chūzūchē.",
+    reference: "我想坐出租车。",
+    reference_reading: "Wǒ xiǎng zuò chūzūchē.",
     alternatives: ["我要坐出租车。"],
     hint_words: [
-      { zh: "坐", pinyin: "zuò", en: "take (a vehicle)" },
-      { zh: "出租车", pinyin: "chūzūchē", en: "taxi" },
+      { text: "坐", reading: "zuò", en: "take (a vehicle)" },
+      { text: "出租车", reading: "chūzūchē", en: "taxi" },
     ],
     grammar_focus: "想 + verb",
   },
   {
     topic: "Weather & time",
     english: "It's very cold today.",
-    reference_zh: "今天很冷。",
-    reference_pinyin: "Jīntiān hěn lěng.",
+    reference: "今天很冷。",
+    reference_reading: "Jīntiān hěn lěng.",
     alternatives: ["今天天气很冷。"],
     hint_words: [
-      { zh: "今天", pinyin: "jīntiān", en: "today" },
-      { zh: "冷", pinyin: "lěng", en: "cold" },
+      { text: "今天", reading: "jīntiān", en: "today" },
+      { text: "冷", reading: "lěng", en: "cold" },
     ],
     grammar_focus: "很 + adjective (no 是)",
   },
   {
     topic: "Weather & time",
     english: "What time is it now?",
-    reference_zh: "现在几点？",
-    reference_pinyin: "Xiànzài jǐ diǎn?",
+    reference: "现在几点？",
+    reference_reading: "Xiànzài jǐ diǎn?",
     alternatives: ["现在几点了？"],
     hint_words: [
-      { zh: "现在", pinyin: "xiànzài", en: "now" },
-      { zh: "几点", pinyin: "jǐ diǎn", en: "what time" },
+      { text: "现在", reading: "xiànzài", en: "now" },
+      { text: "几点", reading: "jǐ diǎn", en: "what time" },
     ],
     grammar_focus: "几 questions",
   },
   {
     topic: "Weather & time",
     english: "It's raining now.",
-    reference_zh: "现在下雨了。",
-    reference_pinyin: "Xiànzài xià yǔ le.",
+    reference: "现在下雨了。",
+    reference_reading: "Xiànzài xià yǔ le.",
     alternatives: ["现在在下雨。"],
     hint_words: [
-      { zh: "现在", pinyin: "xiànzài", en: "now" },
-      { zh: "下雨", pinyin: "xià yǔ", en: "to rain" },
+      { text: "现在", reading: "xiànzài", en: "now" },
+      { text: "下雨", reading: "xià yǔ", en: "to rain" },
     ],
     grammar_focus: "了 for a new situation",
   },
 ];
+
+// Japanese readings use simple romaji (kyou, not kyō) so typed romaji can match.
+const JA_POOL: DemoQuestion[] = [
+  {
+    topic: "Everyday life",
+    english: "I am a student.",
+    reference: "私は学生です。",
+    reference_reading: "watashi wa gakusei desu",
+    alternatives: ["学生です。"],
+    hint_words: [
+      { text: "私", reading: "watashi", en: "I" },
+      { text: "学生", reading: "gakusei", en: "student" },
+    ],
+    grammar_focus: "は…です sentences",
+  },
+  {
+    topic: "Everyday life",
+    english: "I don't have time today.",
+    reference: "今日は時間がありません。",
+    reference_reading: "kyou wa jikan ga arimasen",
+    alternatives: ["今日、時間がありません。"],
+    hint_words: [
+      { text: "今日", reading: "kyou", en: "today" },
+      { text: "時間", reading: "jikan", en: "time" },
+      { text: "ありません", reading: "arimasen", en: "don't have" },
+    ],
+    grammar_focus: "ありません negation",
+  },
+  {
+    topic: "Food & drinks",
+    english: "I want to drink coffee.",
+    reference: "コーヒーが飲みたいです。",
+    reference_reading: "koohii ga nomitai desu",
+    alternatives: ["コーヒーを飲みたいです。"],
+    hint_words: [
+      { text: "コーヒー", reading: "koohii", en: "coffee" },
+      { text: "飲みたい", reading: "nomitai", en: "want to drink" },
+    ],
+    grammar_focus: "～たい (want to)",
+  },
+  {
+    topic: "Food & drinks",
+    english: "This sushi is delicious.",
+    reference: "このすしはおいしいです。",
+    reference_reading: "kono sushi wa oishii desu",
+    alternatives: ["この寿司はおいしいです。"],
+    hint_words: [
+      { text: "この", reading: "kono", en: "this" },
+      { text: "おいしい", reading: "oishii", en: "delicious" },
+    ],
+    grammar_focus: "い adjective + です",
+  },
+  {
+    topic: "Family & friends",
+    english: "My mother is a teacher.",
+    reference: "母は先生です。",
+    reference_reading: "haha wa sensei desu",
+    alternatives: ["私の母は先生です。"],
+    hint_words: [
+      { text: "母", reading: "haha", en: "my mother" },
+      { text: "先生", reading: "sensei", en: "teacher" },
+    ],
+    grammar_focus: "は…です with family words",
+  },
+  {
+    topic: "Family & friends",
+    english: "I have one older brother.",
+    reference: "兄が一人います。",
+    reference_reading: "ani ga hitori imasu",
+    alternatives: ["私は兄が一人います。"],
+    hint_words: [
+      { text: "兄", reading: "ani", en: "older brother" },
+      { text: "一人", reading: "hitori", en: "one person" },
+      { text: "います", reading: "imasu", en: "have (people)" },
+    ],
+    grammar_focus: "います + counter 人",
+  },
+  {
+    topic: "Travel",
+    english: "Where is the station?",
+    reference: "駅はどこですか。",
+    reference_reading: "eki wa doko desu ka",
+    alternatives: ["駅はどこにありますか。"],
+    hint_words: [
+      { text: "駅", reading: "eki", en: "station" },
+      { text: "どこ", reading: "doko", en: "where" },
+    ],
+    grammar_focus: "どこ…か questions",
+  },
+  {
+    topic: "Travel",
+    english: "I will go to Tokyo tomorrow.",
+    reference: "明日東京へ行きます。",
+    reference_reading: "ashita toukyou e ikimasu",
+    alternatives: ["明日、東京に行きます。", "明日東京に行きます。"],
+    hint_words: [
+      { text: "明日", reading: "ashita", en: "tomorrow" },
+      { text: "東京", reading: "toukyou", en: "Tokyo" },
+      { text: "行きます", reading: "ikimasu", en: "go" },
+    ],
+    grammar_focus: "へ/に + 行きます",
+  },
+  {
+    topic: "Weather & time",
+    english: "It is hot today.",
+    reference: "今日は暑いです。",
+    reference_reading: "kyou wa atsui desu",
+    alternatives: ["今日は暑い。"],
+    hint_words: [
+      { text: "今日", reading: "kyou", en: "today" },
+      { text: "暑い", reading: "atsui", en: "hot" },
+    ],
+    grammar_focus: "い adjectives",
+  },
+  {
+    topic: "Weather & time",
+    english: "It rained yesterday.",
+    reference: "昨日は雨でした。",
+    reference_reading: "kinou wa ame deshita",
+    alternatives: ["昨日は雨が降りました。", "昨日、雨が降りました。"],
+    hint_words: [
+      { text: "昨日", reading: "kinou", en: "yesterday" },
+      { text: "雨", reading: "ame", en: "rain" },
+    ],
+    grammar_focus: "でした (past tense)",
+  },
+];
+
+// English test mode: the learner rewrites the sentence in English. The original
+// sentence itself also counts as a correct answer.
+const EN_POOL: DemoQuestion[] = [
+  {
+    topic: "Everyday life",
+    english: "I am very tired today.",
+    reference: "I'm really tired today.",
+    reference_reading: "",
+    alternatives: ["Today I feel very tired."],
+    hint_words: [
+      { text: "really", reading: "", en: "very" },
+      { text: "exhausted", reading: "", en: "very tired" },
+    ],
+    grammar_focus: "Synonyms",
+  },
+  {
+    topic: "Everyday life",
+    english: "I don't have time today.",
+    reference: "I have no time today.",
+    reference_reading: "",
+    alternatives: ["Today I don't have any time."],
+    hint_words: [{ text: "no", reading: "", en: "don't have" }],
+    grammar_focus: "Rewording a negative",
+  },
+  {
+    topic: "Food & drinks",
+    english: "This soup is delicious.",
+    reference: "This soup tastes great.",
+    reference_reading: "",
+    alternatives: ["The soup is really tasty."],
+    hint_words: [
+      { text: "tasty", reading: "", en: "delicious" },
+      { text: "tastes great", reading: "", en: "is delicious" },
+    ],
+    grammar_focus: "Synonyms",
+  },
+  {
+    topic: "Food & drinks",
+    english: "Can I have a glass of water?",
+    reference: "Could I get a glass of water?",
+    reference_reading: "",
+    alternatives: ["May I have some water?"],
+    hint_words: [
+      { text: "could", reading: "", en: "can" },
+      { text: "get", reading: "", en: "have" },
+    ],
+    grammar_focus: "Polite requests",
+  },
+  {
+    topic: "Family & friends",
+    english: "My sister lives in Boston.",
+    reference: "My sister is living in Boston.",
+    reference_reading: "",
+    alternatives: ["My sister's home is in Boston."],
+    hint_words: [{ text: "home", reading: "", en: "lives" }],
+    grammar_focus: "Changing the verb",
+  },
+  {
+    topic: "Family & friends",
+    english: "My parents are visiting us next week.",
+    reference: "Next week my parents are coming to visit us.",
+    reference_reading: "",
+    alternatives: ["My parents will visit us next week."],
+    hint_words: [
+      { text: "coming to visit", reading: "", en: "visiting" },
+      { text: "will", reading: "", en: "are …ing" },
+    ],
+    grammar_focus: "Future forms",
+  },
+  {
+    topic: "Travel",
+    english: "Where is the train station?",
+    reference: "Can you tell me where the train station is?",
+    reference_reading: "",
+    alternatives: ["Where's the train station?"],
+    hint_words: [{ text: "can you tell me", reading: "", en: "where is" }],
+    grammar_focus: "Indirect questions",
+  },
+  {
+    topic: "Travel",
+    english: "We missed the bus this morning.",
+    reference: "This morning we missed the bus.",
+    reference_reading: "",
+    alternatives: ["We didn't catch the bus this morning."],
+    hint_words: [{ text: "catch", reading: "", en: "(not) miss" }],
+    grammar_focus: "Word order",
+  },
+  {
+    topic: "Weather & time",
+    english: "It is very cold outside.",
+    reference: "It's freezing outside.",
+    reference_reading: "",
+    alternatives: ["The weather outside is really cold."],
+    hint_words: [{ text: "freezing", reading: "", en: "very cold" }],
+    grammar_focus: "Stronger adjectives",
+  },
+  {
+    topic: "Weather & time",
+    english: "The meeting starts at three.",
+    reference: "The meeting begins at 3 o'clock.",
+    reference_reading: "",
+    alternatives: ["The meeting is at three."],
+    hint_words: [{ text: "begins", reading: "", en: "starts" }],
+    grammar_focus: "Synonyms",
+  },
+];
+
+const POOLS: Record<LanguageId, DemoQuestion[]> = { zh: ZH_POOL, ja: JA_POOL, en: EN_POOL };
 
 function shuffle<T>(items: T[]): T[] {
   const a = [...items];
@@ -206,12 +444,13 @@ function shuffle<T>(items: T[]): T[] {
   return a;
 }
 
-export function demoQuestions(count: number, topic?: string): Question[] {
-  const onTopic = shuffle(POOL.filter((q) => q.topic === topic));
-  const rest = shuffle(POOL.filter((q) => q.topic !== topic));
+export function demoQuestions(language: LanguageId, count: number, topic?: string): Question[] {
+  const pool = POOLS[language];
+  const onTopic = shuffle(pool.filter((q) => q.topic === topic));
+  const rest = shuffle(pool.filter((q) => q.topic !== topic));
   return [...onTopic, ...rest]
     .slice(0, count)
-    .sort((a, b) => clean(a.reference_zh).length - clean(b.reference_zh).length)
+    .sort((a, b) => tokens(language, a.reference).length - tokens(language, b.reference).length)
     .map((q): Question => {
       const copy: Partial<DemoQuestion> = { ...q };
       delete copy.topic;
@@ -223,11 +462,21 @@ export function demoQuestions(count: number, topic?: string): Question[] {
 
 const DEMO_NOTE = "(Demo mode compares your answer with the reference answers; the AI tutor explains the reason.)";
 
-function clean(s: string) {
-  return s.replace(/[\s，。！？、,.!?；;：:"'“”‘’]/g, "");
+const PUNCTUATION = /[\s，。！？、,.!?；;：:"'“”‘’「」・…]/g;
+
+// Units the checker compares: characters for Chinese/Japanese, lowercase words for English.
+function tokens(language: LanguageId, s: string): string[] {
+  if (language === "en") {
+    return s
+      .toLowerCase()
+      .replace(/[’]/g, "'")
+      .split(/[^a-z0-9']+/)
+      .filter(Boolean);
+  }
+  return [...s.replace(PUNCTUATION, "")];
 }
 
-function stripPinyin(s: string) {
+function stripRomanization(s: string) {
   return s
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -236,6 +485,8 @@ function stripPinyin(s: string) {
 }
 
 const HAS_CJK = /[一-鿿]/;
+const HAS_KANA = /[぀-ヿ]/;
+const HAS_LATIN = /[a-z]/i;
 
 // Longest common subsequence, returned as a keep-mask for each side.
 function lcs(a: string[], b: string[]) {
@@ -257,88 +508,102 @@ function lcs(a: string[], b: string[]) {
   return { length: dp[0][0], keepA, keepB };
 }
 
-// Group the characters that are not in the common subsequence into runs.
-function runs(chars: string[], keep: boolean[]) {
+// Group the units that are not in the common subsequence into runs.
+function runs(units: string[], keep: boolean[], joiner: string) {
   const out: string[] = [];
-  let cur = "";
-  chars.forEach((c, k) => {
-    if (!keep[k]) cur += c;
-    else if (cur) {
-      out.push(cur);
-      cur = "";
+  let cur: string[] = [];
+  units.forEach((u, k) => {
+    if (!keep[k]) cur.push(u);
+    else if (cur.length) {
+      out.push(cur.join(joiner));
+      cur = [];
     }
   });
-  if (cur) out.push(cur);
+  if (cur.length) out.push(cur.join(joiner));
   return out;
 }
 
-export function demoJudge(question: Question, answer: string): Judgement {
-  const refs = [question.reference_zh, ...question.alternatives];
-  const input = clean(answer);
+function missed(question: Question, tip: string): Judgement {
+  return {
+    meaning: "missed",
+    grammar_score: 1,
+    readability_score: 1,
+    verdict: "needs_work",
+    corrected: question.reference,
+    corrected_reading: question.reference_reading,
+    issues: [],
+    praise: "Thanks for having a go, every attempt helps.",
+    tip,
+  };
+}
 
-  // Pinyin answer: compare with the reference pinyin, ignoring tones and spaces.
-  if (!HAS_CJK.test(input)) {
-    const isMatch = stripPinyin(answer) === stripPinyin(question.reference_pinyin);
-    if (isMatch) {
-      return {
-        meaning: "conveyed",
-        grammar_score: 5,
-        readability_score: 5,
-        verdict: "good",
-        corrected_zh: question.reference_zh,
-        corrected_pinyin: question.reference_pinyin,
-        issues: [
-          {
-            type: "characters",
-            learner_text: answer.trim(),
-            suggestion: question.reference_zh,
-            explanation: "Your pinyin is right! Here it is in characters. Try typing the characters next time.",
-          },
-        ],
-        praise: "The words and their order are exactly right.",
-        tip: "Most phone and computer keyboards turn pinyin into characters as you type.",
-      };
+export function demoJudge(language: LanguageId, question: Question, answer: string): Judgement {
+  const lang = LANGUAGES[language];
+  const refs = [question.reference, ...question.alternatives, ...(lang.testMode ? [question.english] : [])];
+
+  if (language === "en") {
+    if (!HAS_LATIN.test(answer) || HAS_CJK.test(answer) || HAS_KANA.test(answer)) {
+      return missed(question, `Try rewriting it in English. One way to say it: ${question.reference}`);
     }
-    return {
-      meaning: "missed",
-      grammar_score: 1,
-      readability_score: 1,
-      verdict: "needs_work",
-      corrected_zh: question.reference_zh,
-      corrected_pinyin: question.reference_pinyin,
-      issues: [],
-      praise: "Thanks for having a go, every attempt helps.",
-      tip: `Try writing it in Chinese characters or pinyin. One way to say it: ${question.reference_zh}`,
-    };
+  } else {
+    const nativeScript = HAS_CJK.test(answer) || (language === "ja" && HAS_KANA.test(answer));
+    if (!nativeScript) {
+      // Romanized answer (pinyin or romaji): compare with the reference reading, ignoring tones and spaces.
+      if (stripRomanization(answer) === stripRomanization(question.reference_reading)) {
+        return {
+          meaning: "conveyed",
+          grammar_score: 5,
+          readability_score: 5,
+          verdict: "good",
+          corrected: question.reference,
+          corrected_reading: question.reference_reading,
+          issues: [
+            {
+              type: "characters",
+              learner_text: answer.trim(),
+              suggestion: question.reference,
+              explanation: `Your ${lang.readingName?.toLowerCase()} is right! Here it is in ${lang.name} script. Try typing it that way next time.`,
+            },
+          ],
+          praise: "The words and their order are exactly right.",
+          tip: `Most phone and computer keyboards turn ${lang.readingName?.toLowerCase()} into ${lang.name} script as you type.`,
+        };
+      }
+      return missed(
+        question,
+        `Try writing it in ${lang.name} script or ${lang.readingName?.toLowerCase()}. One way to say it: ${question.reference}`,
+      );
+    }
   }
 
-  // Characters: find the closest reference answer.
+  // Find the closest reference answer.
+  const input = tokens(language, answer);
   let best = { ref: refs[0], ratio: 0, keepA: [] as boolean[], keepB: [] as boolean[] };
   for (const ref of refs) {
-    const a = [...input];
-    const b = [...clean(ref)];
-    const m = lcs(a, b);
-    const ratio = (2 * m.length) / (a.length + b.length);
+    const b = tokens(language, ref);
+    const m = lcs(input, b);
+    const ratio = (2 * m.length) / (input.length + b.length);
     if (ratio > best.ratio) best = { ref, ratio, keepA: m.keepA, keepB: m.keepB };
   }
+  const readingFor = (ref: string) => (ref === question.reference ? question.reference_reading : "");
 
-  const isReference = best.ratio === 1;
-  if (isReference) {
+  if (best.ratio === 1) {
     return {
       meaning: "conveyed",
       grammar_score: 5,
       readability_score: 5,
       verdict: "excellent",
-      corrected_zh: answer.trim(),
-      corrected_pinyin: best.ref === question.reference_zh ? question.reference_pinyin : "",
+      corrected: answer.trim(),
+      corrected_reading: readingFor(best.ref),
       issues: [],
       praise: `Correct and natural, and you used the pattern "${question.grammar_focus}".`,
       tip: "",
     };
   }
 
-  const extra = runs([...input], best.keepA);
-  const missing = runs([...clean(best.ref)], best.keepB);
+  const joiner = language === "en" ? " " : "";
+  const extra = runs(input, best.keepA, joiner);
+  const missing = runs(tokens(language, best.ref), best.keepB, joiner);
   const issues: Judgement["issues"] = [
     ...missing.map((m) => ({
       type: "missing_word" as const,
@@ -354,10 +619,7 @@ export function demoJudge(question: Question, answer: string): Judgement {
     })),
   ].slice(0, 4);
 
-  const corrected = {
-    corrected_zh: best.ref,
-    corrected_pinyin: best.ref === question.reference_zh ? question.reference_pinyin : "",
-  };
+  const corrected = { corrected: best.ref, corrected_reading: readingFor(best.ref) };
   if (best.ratio >= 0.75) {
     return {
       meaning: "conveyed",

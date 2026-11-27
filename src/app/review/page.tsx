@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { listFlags } from "@/lib/flags";
+import { LANGUAGES } from "@/lib/languages";
 
 export const metadata: Metadata = { title: "Flagged feedback · Review" };
 
@@ -42,6 +43,7 @@ async function FlagList() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
             <span>{new Date(f.created_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</span>
             <span className="flex gap-2">
+              <span className="rounded-md bg-[#ddf4ff] px-2 py-0.5 font-bold text-blue">{LANGUAGES[f.language].name}</span>
               {f.demo && <span className="rounded-md bg-soft px-2 py-0.5 font-bold">Demo checker</span>}
               <span className="rounded-md bg-amber-light px-2 py-0.5 font-bold text-amber-dark">
                 Verdict: {f.judgement.verdict.replace("_", " ")}
@@ -50,13 +52,13 @@ async function FlagList() {
           </div>
           <div>
             <div className="font-bold text-ink">{f.question.english}</div>
-            <div className="text-sm text-muted">Reference: {f.question.reference_zh}</div>
+            <div className="text-sm text-muted">Reference: {f.question.reference}</div>
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
             <dt className="font-bold text-muted">Learner</dt>
             <dd className="text-lg text-ink">{f.answer}</dd>
             <dt className="font-bold text-muted">AI fix</dt>
-            <dd className="text-lg text-ink">{f.judgement.corrected_zh}</dd>
+            <dd className="text-lg text-ink">{f.judgement.corrected}</dd>
             <dt className="font-bold text-muted">Scores</dt>
             <dd className="text-ink">
               Meaning {f.judgement.meaning} · grammar {f.judgement.grammar_score}/5 · readability{" "}
